@@ -1,0 +1,31 @@
+import {describe,it,expect} from 'vitest';
+import {calculate} from '../../src/models';import {lessons} from '../../src/content';import {empty,fresh,validate,recordConcept,dateKey,streak,shouldStretch,activeDelta} from '../../src/learning';import{waypointSafe}from'../../src/Simulation';
+describe('all curriculum models',()=>{
+ for(const l of lessons){it(`day ${l.day} has a feasible mission`,()=>{expect(calculate(l.day,l.solution).pass).toBe(true);});it(`day ${l.day} has finite values at range boundaries`,()=>{for(const upper of [false,true]){const p={...l.defaults};for(const c of l.controls)p[c.key]=upper?c.max:c.min;const r=calculate(l.day,p);for(const m of r.metrics)expect(Number.isFinite(m.value)).toBe(true);for(const v of Object.values(r.values))expect(Number.isFinite(v)).toBe(true);}});it(`day ${l.day} has substantive assessment and experiments`,()=>{expect(l.concepts.length).toBeGreaterThanOrEqual(4);expect(l.experiments.length).toBeGreaterThanOrEqual(3);expect(l.questions.length).toBeGreaterThanOrEqual(7);expect(l.applications.length).toBe(3);for(const q of [...l.questions,l.advanced])expect(Number.isFinite(q.answer)).toBe(true);});}
+});
+describe('independent reference calculations',()=>{
+ it('gears preserve input/output power relationship',()=>{const p={...lessons[0].defaults,ratio:4,stage:3};const v=calculate(1,p).values;expect(v.ratio).toBe(12);expect(v.torque).toBeCloseTo(19.44);expect(v.rpm).toBe(125);expect(v.torque*v.rpm*Math.PI/30).toBeCloseTo(v.pin*.81);});
+ it('series and parallel',()=>{expect(calculate(2,{voltage:12,r:12,topology:0}).values.power).toBe(6);expect(calculate(2,{voltage:12,r:12,topology:1}).values.power).toBe(24);});
+ it('beam support equilibrium and moment',()=>{const v=calculate(3,{...lessons[2].defaults,position:1.5}).values;expect(v.Rl).toBe(15000);expect(v.Rr).toBe(5000);expect(v.M).toBe(22500);});
+ it('heat balance and kelvin',()=>{const v=calculate(4,{outdoor:0,indoor:40,quality:40,heat:6}).values;expect(v.carnot).toBeCloseTo(7.82875);expect(v.input+v.source).toBeCloseTo(6);});
+ it('hydraulic force gain does not create power',()=>{const v=calculate(5,{small:20,large:80,force:1000,flow:6}).values;expect(v.force).toBeCloseTo(14400);expect(v.force*v.speed).toBeCloseTo(v.pressure*.0001*.9);expect(v.travel).toBeCloseTo(.0125);});
+ it('MOSFET heat',()=>{expect(calculate(6,{...lessons[5].defaults,gate:5,ron:.05}).values.loss).toBeCloseTo(.2);});
+ it('wing lift squares speed',()=>{const a=calculate(8,lessons[7].defaults).values,b=calculate(8,{...lessons[7].defaults,speed:80}).values;expect(b.lift/a.lift).toBeCloseTo(4);});
+ it('robot forward kinematics',()=>{const v=calculate(9,{shoulder:0,elbow:90,payload:2}).values;expect(v.x).toBeCloseTo(.8);expect(v.y).toBeCloseTo(.6);expect(v.tau).toBeCloseTo(15.696);});
+ it('battery energy and units',()=>{const v=calculate(10,{series:6,parallel:2,load:60}).values;expect(v.energy).toBeCloseTo(129.6);expect(v.runtime).toBeCloseTo(1.728);});
+ it('SDOF resonance and mitigation',()=>{const p={stiffness:4,frequency:Math.sqrt(40)/(2*Math.PI),damping:5,isolation:0,accel:1},v=calculate(11,p).values;expect(v.relative).toBeCloseTo(.25);expect(calculate(11,{...p,damping:20}).values.relative).toBeCloseTo(.0625);for(const frequency of [.5,1,2])expect(calculate(11,{...lessons[10].solution,frequency}).pass).toBe(true);});
+ it('CPU wraps explicitly',()=>{expect(calculate(12,{initial:31,add:31,multiply:12}).values.binary).toBe(232);});
+ it('bank dependency can defeat redundancy',()=>{expect(calculate(13,{...lessons[12].solution,shared:1,dependency:0}).values.success).toBe(0);expect(calculate(13,lessons[12].solution).values.cost).toBe(520);});
+ it('robot waypoint sequence clears obstacle',()=>{const pts=[{s:-20,e:90},{s:40,e:40},{s:0,e:90}];expect(pts.slice(1).every((p,i)=>waypointSafe(pts[i],p))).toBe(true);});
+});
+describe('learning logic',()=>{
+ it('first attempt and retry are distinct',()=>{let c=recordConcept(undefined,false,true,1,new Date('2026-12-16T12:00:00'));c=recordConcept(c,true,false,0,new Date('2026-12-16T12:00:00'));expect(c.firstTotal).toBe(1);expect(c.firstCorrect).toBe(0);expect(c.attempts).toBe(2);expect(c.applications).toBe(1);});
+ it('spaced reviews extend after success',()=>{let c;for(let i=0;i<4;i++)c=recordConcept(c,true,true,0,new Date('2026-12-16T12:00:00'));expect(c!.due).toBe('2026-12-30');expect(c!.mastery).toBe(100);});
+ it('wrong answer is due today',()=>{expect(recordConcept(undefined,false,true,0,new Date('2026-12-16T12:00:00')).due).toBe('2026-12-16');});
+ it('adaptive offers stretch for fast accuracy',()=>{const p=empty();for(let i=0;i<4;i++)p.answers[i]={attempts:1,correct:true,firstCorrect:true,hint:0,value:'1'};expect(shouldStretch(p,'adaptive')).toBe(true);p.seconds=300;expect(shouldStretch(p,'adaptive')).toBe(false);expect(shouldStretch(p,'stretch')).toBe(true);});
+ it('time excludes hidden and idle periods and clamps gaps',()=>{expect(activeDelta(0,1000,0,false)).toBe(0);expect(activeDelta(0,91000,0,true)).toBe(0);expect(activeDelta(0,4000,0,true)).toBe(4);expect(activeDelta(0,50000,0,true)).toBe(5);});
+ it('local date streak includes yesterday',()=>{expect(streak(['2026-12-14','2026-12-15'],new Date(2026,11,16))).toBe(2);expect(dateKey(new Date(2026,11,16))).toBe('2026-12-16');});
+ it('import round trip and rejection',()=>{expect(validate(JSON.parse(JSON.stringify(fresh())))).toEqual(fresh());expect(()=>validate({version:2})).toThrow();expect(()=>validate({...fresh(),lessons:{1:{stage:99}}})).toThrow();});
+});
+describe('defensive model inputs',()=>{it('rejects nonfinite, zero physical dimensions and unknown models',()=>{expect(()=>calculate(1,{...lessons[0].defaults,radius:0})).toThrow();expect(()=>calculate(4,{...lessons[3].defaults,heat:NaN})).toThrow();expect(()=>calculate(99,{})).toThrow();});it('rejects imported invalid physical parameters',()=>{expect(()=>validate({...fresh(),lessons:{1:{...empty(),params:{radius:0}}}})).toThrow();});});
+it('weekly hydraulic helper never creates mechanical power',()=>{for(const ratio of [10,20,30,40,50]){const v=calculate(7,{...lessons[6].defaults,assist:1,ratio}).values;expect(v.force*v.speed).toBeLessThanOrEqual(lessons[6].defaults.motor*.8+120*.75+.001);}});

@@ -1,0 +1,3 @@
+import {defineConfig} from '@playwright/test';
+import chromium from '@sparticuz/chromium';
+export default defineConfig({testDir:'./tests/e2e',timeout:120000,workers:2,use:{baseURL:'http://127.0.0.1:4173',viewport:{width:393,height:851},isMobile:true,hasTouch:true,launchOptions:{executablePath:process.env.CI?undefined:await chromium.executablePath(),args:process.env.CI?['--no-sandbox']:['--no-sandbox','--disable-dev-shm-usage','--no-zygote']}},webServer:{command:'npm run dev -- --host 127.0.0.1 --port 4173',url:'http://127.0.0.1:4173',reuseExistingServer:true},reporter:[['list'],['json',{outputFile:'test-results/results.json'}]]});
